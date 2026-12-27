@@ -1,0 +1,16 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["TEAMID.com.wheelofdinner.app"],
+        "components": [
+          {
+            "/": "/*",
+            "?": { "pick": "?*" },
+            "comment": "Only shared picks open the app; normal visits stay on the website."
+          }
+        ]
+      }
+    ]
+  }
+}
