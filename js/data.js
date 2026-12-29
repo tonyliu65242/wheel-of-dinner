@@ -71,9 +71,11 @@ export const DIETS = [
   { id: "gluten_free", label: "Gluten-free", osm: "diet:gluten_free" },
 ];
 
+// Food colours for the slices: tomato, saffron, mustard, basil, sea, blueberry,
+// aubergine, beetroot, salmon, miso, olive, matcha. Label colour is picked per slice for contrast.
 export const PALETTE = [
-  "#ED5C4A", "#FA9E38", "#F5CC4D", "#8CC24A", "#33A887", "#309EC7",
-  "#4D73D9", "#8561D1", "#C759B3", "#E66687", "#A67854", "#668C73",
+  "#E2513A", "#F2A93B", "#E8C547", "#4F8F4B", "#2E8C88", "#4E6CC4",
+  "#6B4C9A", "#B83C6E", "#F08A6C", "#B98A5E", "#7D8A4A", "#A9C77F",
 ];
 
 export function recipeURL(dish) {

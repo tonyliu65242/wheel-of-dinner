@@ -16,7 +16,7 @@ export function cuisineSlices({ mood = "any", recent = {}, vetoed = new Set(), n
       if (days < 7) w *= 0.25 + 0.75 * (Math.max(0, days) / 7); // eaten this week → thinner
     }
     if (lateNight) w *= c.late ? 2.0 : 0.5; // after 10 pm, favour late-night food
-    return { id: c.id, label: `${c.emoji} ${c.name}`, color: PALETTE[i % PALETTE.length], weight: Math.max(w, 0.05) };
+    return { id: c.id, label: c.name, color: PALETTE[i % PALETTE.length], weight: Math.max(w, 0.05) };
   });
 }
 
