@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Wheel of Dinner – Can't decide dinner? Spin for it.</title>
-  <meta name="description" content="Spin once for the kind of food, then again for a real restaurant near you. Free, no sign-up. Moods, two vetoes a night, and friends who can say “I'm in” or “Veto it”.">
+  <title>Wheel of Dinner – Can't decide what to eat? Spin for it.</title>
+  <meta name="description" content="Spin for the kind of food, then for a real place near you that's open now. Dinner, breakfast, coffee, dessert and drinks. Vote with friends live, make your own wheels. Free, no sign-up.">
   <meta name="theme-color" content="#F4F5F2">
   <link rel="canonical" href="https://wheelofdinner.com/">
   <meta property="og:type" content="website">
@@ -22,21 +22,26 @@
   <script src="js/config.js"></script>
 </head>
 <body>
-  <a class="skip" href="#panel">Skip to controls</a>
+  <a class="skip" href="#content">Skip to the controls</a>
   <header class="site-header">
     <a class="wordmark" href="./" aria-label="Wheel of Dinner, home">
       <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#fff" stroke="#D5D9D2"/><path d="M16 16 L16 4 A12 12 0 0 1 26.4 10Z" fill="#E2513A"/><path d="M16 16 L26.4 10 A12 12 0 0 1 26.4 22Z" fill="#F2A93B"/><path d="M16 16 L26.4 22 A12 12 0 0 1 16 28Z" fill="#4F8F4B"/><path d="M16 16 L16 28 A12 12 0 0 1 5.6 22Z" fill="#4E6CC4"/><path d="M16 16 L5.6 22 A12 12 0 0 1 5.6 10Z" fill="#6B4C9A"/><path d="M16 16 L5.6 10 A12 12 0 0 1 16 4Z" fill="#B83C6E"/><circle cx="16" cy="16" r="3" fill="#fff"/></svg>
-      Wheel of Dinner
+      <span>Wheel of Dinner</span>
     </a>
-    <nav class="site-nav">
-      <a href="support/">Help</a>
-      <a class="nav-app" id="getAppTop" href="#" hidden>Get the iPhone app</a>
+    <nav class="site-nav" aria-label="Main">
+      <a href="./#" data-view="spin">Spin</a>
+      <a href="#wheels" data-view="wheels">My wheels</a>
+      <a href="#favourites" data-view="favourites">Favourites</a>
+      <a href="#history" data-view="history">History</a>
+      <a class="nav-app" id="getAppTop" href="#" hidden>iPhone app</a>
     </nav>
   </header>
 
-  <main class="layout">
+  <div id="content">
+  <!-- ======================= SPIN ======================= -->
+  <main class="layout view" id="viewSpin">
     <div class="intro">
-      <h1>Can't decide dinner? Let the plate choose.</h1>
+      <h1 id="spinHeadline">Can't decide dinner? Let the plate choose.</h1>
       <p class="lead">Spin once for the kind of food, then again for a real place near you.</p>
     </div>
 
@@ -45,37 +50,44 @@
       <p class="plate-caption" id="wheelCaption" aria-live="polite"></p>
     </div>
 
-    <section class="panel" id="panel" aria-label="Controls">
+    <section class="panel" aria-label="Controls">
       <ol class="steps" aria-label="Progress">
         <li data-step="food">Food</li>
         <li data-step="place">Place</li>
         <li data-step="go">Go</li>
       </ol>
 
-      <!-- A friend's pick, when the page is opened from a shared link -->
       <div id="shared" class="shared" hidden>
         <p id="sharedMsg" class="shared-msg"></p>
         <p class="shared-name" id="sharedName"></p>
         <p class="muted" id="sharedAddr"></p>
         <div class="actions" id="sharedReply">
-          <button class="btn primary" id="btnIn" type="button">I'm in</button>
-          <button class="btn" id="btnVeto" type="button">Veto it</button>
+          <div class="actions-row">
+            <button class="btn primary" id="btnIn" type="button">I'm in</button>
+            <button class="btn" id="btnVeto" type="button">Veto it</button>
+          </div>
         </div>
         <p class="links"><a id="sharedMaps" target="_blank" rel="noopener">Open in Maps</a> <button class="link" id="btnOwn" type="button">Spin your own pick</button></p>
       </div>
 
-      <!-- Step 1: food -->
       <div id="pFood" class="step-body">
         <fieldset class="moods">
+          <legend>What for?</legend>
+          <div class="segmented" id="modes" role="radiogroup" aria-label="Meal"></div>
+        </fieldset>
+        <fieldset class="moods" id="moodBox">
           <legend>Tonight's mood</legend>
           <div class="segmented" id="moods" role="radiogroup" aria-label="Tonight's mood"></div>
         </fieldset>
         <div id="foodSpinRow" class="actions">
           <button class="btn primary big" id="btnSpinFood" type="button">Spin the plate</button>
-          <button class="link" id="btnAnything" type="button">Skip the food, pick any restaurant</button>
+          <p class="links">
+            <button class="link" id="btnAnything" type="button">Skip the food, pick any restaurant</button>
+            <button class="link" id="btnEditKinds" type="button">Edit the wheel</button>
+          </p>
         </div>
         <div id="foodResult" hidden>
-          <p class="verdict-kicker">Tonight it's</p>
+          <p class="verdict-kicker">This time it's</p>
           <p class="verdict-big" id="foodResultText"></p>
           <div class="actions">
             <button class="btn primary" id="btnFind" type="button"></button>
@@ -87,7 +99,6 @@
         </div>
       </div>
 
-      <!-- Where are you? -->
       <div id="pWhere" class="step-body" hidden>
         <h2>Where are you?</h2>
         <div class="actions">
@@ -106,13 +117,13 @@
             </select>
           </label>
           <label>Diet <select id="diet"></select></label>
+          <label class="check"><input type="checkbox" id="openNow" checked> Open now only</label>
         </div>
         <p class="fine">Your location is used once, to search nearby. It isn't stored or sent to us.</p>
         <p class="error" id="whereError" role="alert"></p>
         <button class="link back" id="btnWhereBack" type="button">Back to the food</button>
       </div>
 
-      <!-- Step 2: place -->
       <div id="pPlaces" class="step-body" hidden>
         <div id="placesLoading" class="loading" hidden><span class="spinner" aria-hidden="true"></span><p id="loadingText">Finding places…</p></div>
         <div id="placesEmpty" hidden>
@@ -125,6 +136,7 @@
           <p class="muted" id="placesSummary"></p>
           <div class="actions">
             <button class="btn primary big" id="btnSpinPlace" type="button">Spin for a place</button>
+            <button class="btn" id="btnVoteFriends" type="button">Vote with friends instead</button>
             <div class="actions-row">
               <button class="btn" id="btnShuffle" type="button">Shuffle the wheel</button>
               <button class="btn" id="btnChangeWhere" type="button">Change location</button>
@@ -138,16 +150,21 @@
         </div>
       </div>
 
-      <!-- Step 3: go -->
       <div id="pVerdict" class="step-body" hidden>
         <p class="verdict-kicker" id="vKicker">The plate says</p>
         <h2 class="verdict-big" id="vName"></h2>
         <p id="vAddr"></p>
         <p class="muted" id="vTravel"></p>
+        <p class="status" id="vHours"></p>
+        <ul class="details" id="vDetails"></ul>
         <div class="actions">
           <a class="btn primary" id="vDirections" target="_blank" rel="noopener">Get directions</a>
           <div class="actions-row">
             <button class="btn" id="vShare" type="button">Ask friends</button>
+            <button class="btn" id="vSave" type="button" aria-pressed="false">Save</button>
+          </div>
+          <div class="actions-row">
+            <button class="btn" id="vPicture" type="button">Share as a picture</button>
             <a class="btn" id="vGoogle" target="_blank" rel="noopener">Google Maps</a>
           </div>
         </div>
@@ -155,10 +172,148 @@
           <button class="link" id="vRespin" type="button">Spin the places again</button>
           <button class="link" id="vRestart" type="button">Start over</button>
         </p>
-        <p class="app-promo" id="appPromo" hidden>Favourites, your own wheels and Siri are in the <a id="getAppPromo" href="#">iPhone app</a>.</p>
+        <p class="app-promo" id="appPromo" hidden>Your own wheels, favourites and Siri are in the <a id="getAppPromo" href="#">iPhone app</a>.</p>
       </div>
     </section>
   </main>
+
+  <!-- ======================= MY WHEELS ======================= -->
+  <main class="layout view" id="viewWheels" hidden>
+    <div class="intro">
+      <h1>A wheel for anything.</h1>
+      <p class="lead">Who pays, what to watch, which chore. Make a wheel and send it to friends as a link.</p>
+    </div>
+    <div class="plate-area">
+      <div class="plate"><div id="cwWheel"></div></div>
+      <p class="plate-caption" id="cwCaption" aria-live="polite"></p>
+    </div>
+    <section class="panel" aria-label="My wheels">
+      <div id="cwShared" class="shared" hidden>
+        <p class="shared-msg">A friend sent you this wheel.</p>
+        <div class="actions"><button class="btn" id="cwSaveShared" type="button">Save it to my wheels</button></div>
+      </div>
+
+      <div id="cwBrowse">
+        <div class="wheel-tabs" id="cwList" role="list"></div>
+        <button class="link" id="cwNew" type="button">Make a new wheel</button>
+        <div id="cwActive" hidden>
+          <h2 id="cwTitle"></h2>
+          <p class="muted" id="cwCount"></p>
+          <div class="actions">
+            <button class="btn primary big" id="cwSpin" type="button">Spin</button>
+          </div>
+          <div id="cwResult" hidden>
+            <p class="verdict-kicker">The wheel says</p>
+            <p class="verdict-big" id="cwResultText"></p>
+          </div>
+          <div class="actions-row spaced">
+            <button class="btn" id="cwShare" type="button">Send this wheel</button>
+            <button class="btn" id="cwEdit" type="button">Edit</button>
+          </div>
+          <p class="links"><button class="link danger" id="cwDelete" type="button">Delete this wheel</button></p>
+        </div>
+      </div>
+
+      <form id="cwForm" hidden>
+        <h2 id="cwFormTitle">New wheel</h2>
+        <label class="field">Name
+          <input id="cwName" type="text" maxlength="60" placeholder="e.g. Who pays?" required>
+        </label>
+        <label class="field">Options, one per line (2 to 20)
+          <textarea id="cwOptions" rows="8" placeholder="Me&#10;You&#10;Split it"></textarea>
+        </label>
+        <p class="error" id="cwError" role="alert"></p>
+        <div class="actions-row">
+          <button class="btn primary" type="submit">Save wheel</button>
+          <button class="btn" id="cwCancel" type="button">Cancel</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <!-- ======================= FAVOURITES ======================= -->
+  <main class="layout view" id="viewFavourites" hidden>
+    <div class="intro">
+      <h1>Your favourite places.</h1>
+      <p class="lead">Places you saved. Spin just these when you want somewhere you already like.</p>
+    </div>
+    <div class="plate-area">
+      <div class="plate"><div id="favWheel"></div></div>
+      <p class="plate-caption" id="favCaption" aria-live="polite"></p>
+    </div>
+    <section class="panel" aria-label="Favourites">
+      <div id="favEmpty" hidden>
+        <h2>Nothing saved yet</h2>
+        <p class="muted">After a spin, tap Save on the result and it'll show up here.</p>
+        <div class="actions"><a class="btn primary" href="./#">Spin for dinner</a></div>
+      </div>
+      <div id="favReady" hidden>
+        <div class="actions"><button class="btn primary big" id="favSpin" type="button">Spin my favourites</button></div>
+        <div id="favResult" hidden>
+          <p class="verdict-kicker">Back to</p>
+          <p class="verdict-big" id="favResultName"></p>
+          <p id="favResultAddr"></p>
+          <div class="actions"><a class="btn primary" id="favDirections" target="_blank" rel="noopener">Get directions</a></div>
+        </div>
+        <ul class="simple-list" id="favList"></ul>
+      </div>
+    </section>
+  </main>
+
+  <!-- ======================= HISTORY ======================= -->
+  <main class="page view" id="viewHistory" hidden>
+    <h1>Where the plate sent you.</h1>
+    <p class="lead">Your last 100 picks, kept on this device only.</p>
+    <p class="muted" id="histEmpty" hidden>No picks yet. <a href="./#">Spin the plate</a>.</p>
+    <ul class="simple-list" id="histList"></ul>
+    <p class="links"><button class="link danger" id="histClear" type="button">Clear history</button></p>
+  </main>
+
+  <!-- ======================= LIVE GROUP VOTE ======================= -->
+  <main class="layout view" id="viewRoom" hidden>
+    <div class="intro">
+      <h1 id="roomHeadline">Vote together.</h1>
+      <p class="lead" id="roomLead">Everyone says yes or no. Yes votes make a place's slice bigger. Then the host spins.</p>
+    </div>
+    <div class="plate-area">
+      <div class="plate"><div id="roomWheel"></div></div>
+      <p class="plate-caption" id="roomCaption" aria-live="polite"></p>
+    </div>
+    <section class="panel" aria-label="Group vote">
+      <form id="roomJoin" hidden>
+        <h2>Join the vote</h2>
+        <label class="field">Your name
+          <input id="roomName" type="text" maxlength="24" autocomplete="given-name" required>
+        </label>
+        <div class="actions"><button class="btn primary" type="submit">Join</button></div>
+      </form>
+
+      <div id="roomBody" hidden>
+        <p class="status" id="roomStatus" aria-live="polite"></p>
+        <div id="roomInvite" hidden>
+          <p class="muted">Send this link to everyone who's coming. Keep this page open while they vote.</p>
+          <div class="actions"><button class="btn" id="roomShare" type="button">Send the invite link</button></div>
+        </div>
+        <p class="members" id="roomMembers"></p>
+        <ul class="vote-list" id="roomList"></ul>
+        <div class="actions" id="roomHostActions" hidden>
+          <button class="btn primary big" id="roomSpin" type="button">Spin with these votes</button>
+        </div>
+        <p class="muted" id="roomWaiting" hidden></p>
+        <div id="roomResult" hidden>
+          <p class="verdict-kicker">The group's pick</p>
+          <p class="verdict-big" id="roomResultName"></p>
+          <p id="roomResultAddr"></p>
+          <div class="actions">
+            <a class="btn primary" id="roomDirections" target="_blank" rel="noopener">Get directions</a>
+            <button class="btn" id="roomAgain" type="button" hidden>Vote again</button>
+          </div>
+        </div>
+      </div>
+      <p class="error" id="roomError" role="alert"></p>
+    </section>
+  </main>
+  </div>
 
   <dialog id="cookDialog" aria-labelledby="cookTitle">
     <form method="dialog">
@@ -171,10 +326,25 @@
     </form>
   </dialog>
 
+  <dialog id="kindsDialog" aria-labelledby="kindsTitle">
+    <form method="dialog" id="kindsForm">
+      <h2 id="kindsTitle">Edit the wheel</h2>
+      <p class="muted">Untick anything you never want. Add your own.</p>
+      <ul class="check-list" id="kindsList"></ul>
+      <div class="town">
+        <label class="sr-only" for="kindsAdd">Add a food</label>
+        <input id="kindsAdd" type="text" maxlength="30" placeholder="Add one, e.g. Vietnamese">
+        <button class="btn" id="kindsAddBtn" type="button">Add</button>
+      </div>
+      <p class="error" id="kindsError" role="alert"></p>
+      <div class="actions-row spaced"><button class="btn" id="kindsReset" type="button">Reset</button><button class="btn primary" id="kindsDone" type="submit">Done</button></div>
+    </form>
+  </dialog>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <footer class="site-footer">
-    <p>Restaurant data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Opening hours change, so check before you go.</p>
+    <p>Place data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Opening hours come from volunteers and change, so check before you go.</p>
     <p><a href="privacy/">Privacy</a> <a href="support/">Help</a> <a id="getAppFooter" href="#" hidden>iPhone app</a></p>
   </footer>
 

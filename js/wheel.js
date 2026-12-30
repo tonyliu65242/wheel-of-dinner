@@ -10,7 +10,7 @@ export class Wheel {
     this.el = container;
     this.el.classList.add("wheel");
     this.el.innerHTML = `
-      <canvas class="wheel-disc" role="img"></canvas>
+      <div class="wheel-clip"><canvas class="wheel-disc" role="img"></canvas></div>
       <svg class="wheel-pointer" viewBox="0 0 40 52" aria-hidden="true"><path d="M20 52 C8 34 0 26 0 17 A20 20 0 0 1 40 17 C40 26 32 34 20 52Z"/><circle cx="20" cy="17" r="6.5"/></svg>`;
     this.canvas = this.el.querySelector("canvas");
     this.rotation = 0;

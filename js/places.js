@@ -2,7 +2,7 @@
 //  • Nominatim turns a typed town into coordinates.
 //  • Overpass finds restaurants around a point, by cuisine tag or by name.
 // Both are free community services: keep requests light (one search per spin) and keep the attribution.
-import { cuisineById, DIETS } from "./data.js";
+import { DIETS } from "./data.js";
 import { haversine } from "./engine.js";
 
 const OVERPASS = [
@@ -32,23 +32,12 @@ export function currentPosition() {
   });
 }
 
-const escapeRe = (s) => s.replace(/"/g, '\\"');
-
-/** Overpass QL for one kind of food (or any restaurant) around a point. */
-export function buildQuery({ cuisineId, lat, lng, radius, diet = "none" }) {
+/** Overpass QL: every selector (see data.js) around a point, named places only. */
+export function buildQuery({ selectors, lat, lng, radius, diet = "none" }) {
   const dietTag = DIETS.find((d) => d.id === diet)?.osm;
   const dietFilter = dietTag ? `["${dietTag}"~"^(yes|only)$"]` : "";
   const around = `(around:${Math.round(radius)},${lat.toFixed(5)},${lng.toFixed(5)})`;
-  const kinds = `["amenity"~"^(restaurant|fast_food|food_court|cafe)$"]`;
-  let body;
-  if (!cuisineId) {
-    body = `nwr["amenity"~"^(restaurant|fast_food)$"]["name"]${dietFilter}${around};`;
-  } else {
-    const c = cuisineById(cuisineId);
-    body =
-      `nwr${kinds}["name"]["cuisine"~"${escapeRe(c.osmCuisine)}",i]${dietFilter}${around};` +
-      `nwr${kinds}["name"~"${escapeRe(c.osmName)}",i]${dietFilter}${around};`;
-  }
+  const body = selectors.map((sel) => `nwr${sel}["name"]${dietFilter}${around};`).join("");
   return `[out:json][timeout:25];(${body});out center 150;`;
 }
 
@@ -74,7 +63,14 @@ export function parsePlaces(json, origin, radius) {
     seen.add(key);
     out.push({
       id: `osm:${el.type}/${el.id}`, name: t.name, address: addressOf(t), lat, lng, distance,
-      cuisineTag: t.cuisine || null, website: t.website || t["contact:website"] || null,
+      cuisineTag: t.cuisine || null,
+      hours: t.opening_hours || null,
+      phone: t.phone || t["contact:phone"] || null,
+      website: t.website || t["contact:website"] || null,
+      takeaway: /^(yes|only)$/.test(t.takeaway || "") || null,
+      delivery: t.delivery === "yes" || null,
+      wheelchair: t.wheelchair || null,
+      outdoor: t.outdoor_seating === "yes" || null,
     });
   }
   return out.sort((a, b) => a.distance - b.distance);
@@ -96,11 +92,11 @@ async function runQuery(q) {
 }
 
 /** Search at the chosen radius; widen to 15 km if nothing turns up. */
-export async function findPlaces({ cuisineId, origin, radiusKm = 5, diet = "none" }) {
+export async function findPlaces({ selectors, origin, radiusKm = 5, diet = "none" }) {
   const radii = [Math.min(Math.max(radiusKm, 0.5), 15)];
   if (radii[0] < 15) radii.push(15);
   for (const [i, km] of radii.entries()) {
-    const json = await runQuery(buildQuery({ cuisineId, lat: origin.lat, lng: origin.lng, radius: km * 1000, diet }));
+    const json = await runQuery(buildQuery({ selectors, lat: origin.lat, lng: origin.lng, radius: km * 1000, diet }));
     const places = parsePlaces(json, origin, km * 1000);
     if (places.length) return { places, radiusKm: km, widened: i > 0 };
   }

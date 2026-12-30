@@ -10,6 +10,12 @@ function save() {
   try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* private mode: keep in memory */ }
 }
 
+/** Only what's needed to show a place again later. */
+function slim(p) {
+  const { id, name, address, lat, lng, phone, website, hours } = p;
+  return { id, name, address: address || "", lat, lng, phone: phone || null, website: website || null, hours: hours || null };
+}
+
 /** A "night" runs 4 am → 4 am, like the app. */
 export function nightKey(d = new Date()) {
   const s = new Date(d.getTime() - 4 * 3600_000);
@@ -41,15 +47,50 @@ export const store = {
     data.recent = Object.fromEntries(Object.entries(data.recent || {}).filter(([, v]) => new Date(v) < start));
     save();
   },
-  addVerdict(place, cuisineId) {
-    data.history = [{ date: new Date().toISOString(), cuisine: cuisineId || null, place: { id: place.id, name: place.name } }, ...(data.history || [])].slice(0, 50);
+  addVerdict(place, cuisineId, mode = "dinner") {
+    data.history = [{ date: new Date().toISOString(), cuisine: cuisineId || null, mode, place: slim(place) }, ...(data.history || [])].slice(0, 100);
     save();
     this.recordMeal(cuisineId);
   },
+  get history() { return data.history || []; },
+  clearHistory() { data.history = []; data.recent = {}; save(); },
+
+  // Favourites
+  get favourites() { return data.favourites || []; },
+  isFavourite(id) { return (data.favourites || []).some((p) => p.id === id); },
+  toggleFavourite(place) {
+    const favs = data.favourites || [];
+    data.favourites = this.isFavourite(place.id) ? favs.filter((p) => p.id !== place.id) : [...favs, slim(place)];
+    save();
+    return this.isFavourite(place.id);
+  },
+  removeFavourite(id) { data.favourites = (data.favourites || []).filter((p) => p.id !== id); save(); },
+
+  // Wheel edits per meal type: { hidden: [kindId], custom: [name] }
+  kindEdits(modeId) { return (data.kindEdits || {})[modeId] || { hidden: [], custom: [] }; },
+  setKindEdits(modeId, edits) { data.kindEdits = { ...(data.kindEdits || {}), [modeId]: edits }; save(); },
+
+  // Custom wheels: [{ id, title, options: [] }]
+  get wheels() {
+    if (!data.wheels) {
+      data.wheels = [
+        { id: "w-who-pays", title: "Who pays?", options: ["Me", "You", "Split it", "Loser of rock-paper-scissors"] },
+        { id: "w-dessert", title: "Dessert run", options: ["Gelato", "Bubble tea", "Donuts", "Churros", "Cheesecake", "Waffles"] },
+        { id: "w-movie", title: "Movie night", options: ["Comedy", "Horror", "Action", "Romcom", "Documentary", "Animated"] },
+      ];
+    }
+    return data.wheels;
+  },
+  saveWheel(w) {
+    const list = this.wheels.filter((x) => x.id !== w.id);
+    data.wheels = [w, ...list].slice(0, 100);
+    save();
+  },
+  deleteWheel(id) { data.wheels = this.wheels.filter((x) => x.id !== id); save(); },
   get recentPlaceIds() {
     const cutoff = Date.now() - 14 * 86_400_000;
     return new Set((data.history || []).filter((h) => new Date(h.date) > cutoff).map((h) => h.place.id));
   },
-  get prefs() { return { mood: "any", radiusKm: 5, diet: "none", town: "", name: "", ...(data.prefs || {}) }; },
+  get prefs() { return { mood: "any", radiusKm: 5, diet: "none", town: "", name: "", mode: "dinner", openNow: true, ...(data.prefs || {}) }; },
   setPref(k, v) { data.prefs = { ...(data.prefs || {}), [k]: v }; save(); },
 };

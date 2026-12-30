@@ -2,22 +2,30 @@
 // so the website and the app behave the same. Pure functions: tested in tests/engine.test.mjs.
 import { CUISINES, moodMultiplier, PALETTE } from "./data.js";
 
-export const MAX_PLACE_SLICES = 12;
-
-/** First wheel. recent = { cuisineId: Date }, vetoed = Set of ids. */
-export function cuisineSlices({ mood = "any", recent = {}, vetoed = new Set(), now = new Date() } = {}) {
+/**
+ * First wheel for any meal type. kinds = [{id, name, late?}].
+ * Moods and the late-night rule only apply where the mode uses them (dinner).
+ */
+export function kindSlices({ kinds, mood = "any", recent = {}, vetoed = new Set(), now = new Date(), useMoods = true, useLateNight = true } = {}) {
   const hour = now.getHours();
-  const lateNight = hour >= 22 || hour < 4;
-  return CUISINES.filter((c) => !vetoed.has(c.id)).map((c, i) => {
-    let w = moodMultiplier(mood, c.id);
-    const last = recent[c.id];
+  const lateNight = useLateNight && (hour >= 22 || hour < 4);
+  return kinds.filter((k) => !vetoed.has(k.id)).map((k, i) => {
+    let w = useMoods ? moodMultiplier(mood, k.id) : 1;
+    const last = recent[k.id];
     if (last) {
       const days = (now - new Date(last)) / 86_400_000;
-      if (days < 7) w *= 0.25 + 0.75 * (Math.max(0, days) / 7); // eaten this week → thinner
+      if (days < 7) w *= 0.25 + 0.75 * (Math.max(0, days) / 7); // had it this week → thinner
     }
-    if (lateNight) w *= c.late ? 2.0 : 0.5; // after 10 pm, favour late-night food
-    return { id: c.id, label: c.name, color: PALETTE[i % PALETTE.length], weight: Math.max(w, 0.05) };
+    if (lateNight) w *= k.late ? 2.0 : 0.5; // after 10 pm, favour late-night food
+    return { id: k.id, label: k.name, color: PALETTE[i % PALETTE.length], weight: Math.max(w, 0.05) };
   });
+}
+
+export const MAX_PLACE_SLICES = 12;
+
+/** Dinner's first wheel (kept for tests and the app's numbers). */
+export function cuisineSlices(opts = {}) {
+  return kindSlices({ ...opts, kinds: CUISINES });
 }
 
 /** Closer is bigger. Lazy mood cares more about distance. */
@@ -25,6 +33,11 @@ export function placeWeight(place, mood = "any") {
   const km = place.distance / 1000;
   const falloff = mood === "lazy" ? 0.8 : 0.35;
   return Math.max(1 / (1 + falloff * km), 0.02);
+}
+
+/** Equal slices for a simple list of options (custom wheels, favourites). */
+export function equalSlices(labels) {
+  return labels.map((label, i) => ({ id: String(i), label, color: PALETTE[i % PALETTE.length], weight: 1 }));
 }
 
 export function placeSlices(places, mood = "any") {
