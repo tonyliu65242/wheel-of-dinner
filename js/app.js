@@ -1,13 +1,14 @@
-// Wheel of Dinner — the router. Views: spin (home), my wheels, favourites, history, group vote.
+// Wheel of Dinner — the router. Views: spin (home), my wheels, favourites, history, settings, group vote.
 import { initSpin } from "./views/spin.js";
 import { initWheels } from "./views/wheels.js";
 import { initFavourites } from "./views/favourites.js";
 import { initHistory } from "./views/history.js";
 import { initRoom } from "./views/room.js";
+import { initSettings } from "./views/settings.js";
 import { store } from "./store.js";
 import { $ } from "./util.js";
 
-const VIEWS = { spin: "viewSpin", wheels: "viewWheels", favourites: "viewFavourites", history: "viewHistory", room: "viewRoom" };
+const VIEWS = { spin: "viewSpin", wheels: "viewWheels", favourites: "viewFavourites", history: "viewHistory", settings: "viewSettings", room: "viewRoom" };
 
 function currentView() {
   const q = new URLSearchParams(location.search);
@@ -18,8 +19,10 @@ function currentView() {
 }
 
 const room = initRoom({ go: () => route() });
+const spin = initSpin({ startRoom: (opts) => room.start(opts) });
 const controllers = {
-  spin: initSpin({ startRoom: (opts) => room.start(opts) }),
+  spin,
+  settings: initSettings({ onChange: () => spin.refreshSettings() }),
   wheels: initWheels(),
   favourites: initFavourites(),
   history: initHistory(),

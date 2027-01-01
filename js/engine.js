@@ -32,7 +32,13 @@ export function cuisineSlices(opts = {}) {
 export function placeWeight(place, mood = "any") {
   const km = place.distance / 1000;
   const falloff = mood === "lazy" ? 0.8 : 0.35;
-  return Math.max(1 / (1 + falloff * km), 0.02);
+  let w = 1 / (1 + falloff * km);
+  // Moods nudge by (estimated) price, like the iPhone app
+  if (place.price) {
+    if (mood === "cheap") w *= place.price === 1 ? 1.8 : place.price === 3 ? 0.4 : 1;
+    if (mood === "treat") w *= place.price === 3 ? 1.8 : place.price === 1 ? 0.6 : 1;
+  }
+  return Math.max(w, 0.02);
 }
 
 /** Equal slices for a simple list of options (custom wheels, favourites). */

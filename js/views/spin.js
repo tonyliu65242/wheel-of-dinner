@@ -1,7 +1,8 @@
 // The main flow: meal → kind of food → (where?) → real place → verdict.
 import { MOODS, MODES, DIETS, modeById, kindsFor, customKind, recipeURL } from "../data.js";
 import { kindSlices, placeSlices, chooseForWheel, pickIndex, formatDistance, travelText, MAX_PLACE_SLICES } from "../engine.js";
-import { Wheel } from "../wheel.js";
+import { Wheel, wheelSettings } from "../wheel.js";
+import { applyFilters, droppedText, filtersSummary, MUSTS, PRICE_LABELS, PRICE_NAMES } from "../filters.js";
 import { findPlaces, geocodeTown, currentPosition, googleMapsURL } from "../places.js";
 import { decodePick, pickURL, pickMessage } from "../share.js";
 import { openStatus, hoursText } from "../hours.js";
@@ -16,7 +17,7 @@ export function initSpin({ startRoom }) {
   const state = {
     mode: modeById(prefs.mode), mood: prefs.mood, vetoed: new Set(), kinds: [], chosenKind: null, scope: null,
     origin: null, all: [], excluded: new Set(), onWheel: [], chosenPlace: null,
-    pending: false, wheelMode: "food", res: null, skipped: 0, closedOut: 0,
+    pending: false, wheelMode: "food", res: null, raw: [], dropped: null, searched: null,
   };
   const wheel = new Wheel($("wheel"));
   let kindSliceList = [];
@@ -224,28 +225,14 @@ export function initSpin({ startRoom }) {
     $("loadingText").textContent = `Finding ${scopeName()} near ${where}…`;
     bringIntoView("pPlaces");
     try {
+      const f = store.filters;
       const selectors = state.scope ? state.scope.selectors : state.mode.any;
-      const res = await findPlaces({ selectors, origin: state.origin, radiusKm: Number($("radius").value), diet: $("diet").value });
-      let places = res.places.map((p) => ({ ...p, status: openStatus(p.hours) }));
-      let closedOut = 0, skipped = 0;
-      if ($("openNow").checked) {
-        const openish = places.filter((p) => !p.status || p.status.open);
-        closedOut = places.length - openish.length;
-        places = openish;
-      }
-      const recent = store.recentPlaceIds;
-      const fresh = places.filter((p) => !recent.has(p.id));
-      if (fresh.length && fresh.length < places.length) { skipped = places.length - fresh.length; places = fresh; }
-      Object.assign(state, { all: places, excluded: new Set(), res, skipped, closedOut, chosenPlace: null });
+      // Walking distance means walking distance: don't widen to 15 km.
+      const res = await findPlaces({ selectors, origin: state.origin, radiusKm: f.radiusKm, diet: f.diet, widen: f.radiusKm > 1.5 });
+      state.raw = res.places.map((p) => ({ ...p, status: openStatus(p.hours) }));
+      Object.assign(state, { res, excluded: new Set(), chosenPlace: null, searched: { radiusKm: f.radiusKm, diet: f.diet } });
       show("placesLoading", false);
-      if (!places.length) {
-        showEmpty("Nothing found nearby", closedOut
-          ? `Everything that matched is closed right now (${closedOut} places). Untick "Open now only", or try another spin.`
-          : "No matching places within 15 km. Try a wider search, no diet filter, or another spin.");
-        return;
-      }
-      show("placesReady");
-      rebuildPlaceWheel();
+      refilter();
     } catch (e) {
       console.warn(e);
       show("placesLoading", false); show("placesReady", false);
@@ -253,16 +240,42 @@ export function initSpin({ startRoom }) {
     }
   }
 
+  /** Apply the filters to the last search, in the browser. No new search needed. */
+  function refilter() {
+    const { places, dropped } = applyFilters(state.raw, store.filters, { blocked: store.blockedIds, recent: store.recentPlaceIds });
+    const keep = places.some((p) => p.id === state.chosenPlace?.id) ? state.chosenPlace : null;
+    Object.assign(state, { all: places, dropped, chosenPlace: keep });
+    state.excluded = new Set([...state.excluded].filter((id) => places.some((p) => p.id === id)));
+    updateFilterButtons();
+    if (!places.length) {
+      show("placesReady", false);
+      const km = state.res?.radiusKm ?? store.filters.radiusKm;
+      showEmpty("Nothing matches", state.raw.length
+        ? `${state.raw.length} ${scopeName()} within ${km} km, but none fit your filters. ${droppedText(dropped)} Loosen a filter, or spin the food again.`
+        : `No matching places within ${km} km. Try a wider distance, no diet filter, or another spin.`);
+      return;
+    }
+    show("placesEmpty", false);
+    show("placesReady");
+    rebuildPlaceWheel();
+  }
+
+  function updateFilterButtons() {
+    const text = filtersSummary(store.filters);
+    for (const id of ["btnFiltersWhere", "btnFiltersPlaces"]) $(id).textContent = text;
+  }
+
   function rebuildPlaceWheel() {
     const available = state.all.filter((p) => !state.excluded.has(p.id));
     state.onWheel = chooseForWheel(available, state.mood);
     showPlaceWheel();
     const r = state.res;
-    $("placesTitle").textContent = `${state.all.length} ${scopeName()} nearby`;
-    let s = `Within ${r.radiusKm} km${r.widened ? ", after widening the search" : ""}.`;
+    const n = state.all.length, noun = scopeName();
+    $("placesTitle").textContent = `${n} ${n === 1 ? noun.replace(/s$/, "") : noun} nearby`;
+    let s = r.radiusKm <= 1.5 ? "Within walking distance (1.5 km)." : `Within ${r.radiusKm} km${r.widened ? ", after widening the search" : ""}.`;
     if (available.length > MAX_PLACE_SLICES) s += ` ${MAX_PLACE_SLICES} are on the plate; shuffle for a different ${MAX_PLACE_SLICES}.`;
-    if (state.closedOut) s += ` Left out ${state.closedOut} that are closed now.`;
-    if (state.skipped) s += ` Left out ${state.skipped} you've had in the last two weeks.`;
+    const left = state.dropped ? droppedText(state.dropped) : "";
+    if (left) s += " " + left;
     $("placesSummary").textContent = s;
     $("btnShuffle").disabled = available.length <= MAX_PLACE_SLICES;
     $("btnVoteFriends").disabled = state.onWheel.length < 2;
@@ -278,7 +291,7 @@ export function initSpin({ startRoom }) {
       const cb = el("input", { type: "checkbox", id });
       cb.checked = !state.excluded.has(p.id);
       cb.onchange = () => { if (cb.checked) state.excluded.delete(p.id); else state.excluded.add(p.id); rebuildPlaceWheel(); };
-      const meta = [formatDistance(p.distance), p.address, p.status ? hoursText(p.status) : null].filter(Boolean).join(", ");
+      const meta = [formatDistance(p.distance), PRICE_LABELS[p.price], p.address, p.status ? hoursText(p.status) : null].filter(Boolean).join(", ");
       return el("li", {}, cb,
         el("label", { for: id }, p.name, el("span", { class: "meta" }, meta)),
         onWheel.has(p.id) ? el("span", { class: "on-wheel" }, "On the plate") : null);
@@ -356,6 +369,10 @@ export function initSpin({ startRoom }) {
     $("vName").textContent = p.name;
     $("vAddr").textContent = p.address || ""; $("vAddr").hidden = !p.address;
     $("vTravel").textContent = `${formatDistance(p.distance)} away, ${travelText(p.distance)}.`;
+    $("vPrice").textContent = p.price
+      ? `${PRICE_LABELS[p.price]} ${PRICE_NAMES[p.price].toLowerCase()}${p.priceListed ? "" : " (estimated from the type of place)"}`
+      : "";
+    $("vPrice").hidden = !p.price;
     const status = p.status ?? openStatus(p.hours);
     $("vHours").textContent = hoursText(status);
     $("vHours").className = "status " + (status ? (status.open ? "open" : "closed") : "");
@@ -422,15 +439,50 @@ export function initSpin({ startRoom }) {
   renderMoods();
   showKindWheel();
   setStep("food");
+  // ---------- filters dialog ----------
   for (const d of DIETS) $("diet").append(new Option(d.label, d.id));
-  $("diet").value = prefs.diet;
-  $("radius").value = String(prefs.radiusKm);
-  if (!$("radius").value) $("radius").value = "5";
-  $("openNow").checked = prefs.openNow !== false;
-  $("radius").onchange = () => store.setPref("radiusKm", Number($("radius").value));
-  $("diet").onchange = () => store.setPref("diet", $("diet").value);
-  $("openNow").onchange = () => store.setPref("openNow", $("openNow").checked);
+  const chip = (name, value, label) => el("label", {}, el("input", { type: "checkbox", name, value }), el("span", {}, label));
+  $("fPrices").replaceChildren(...[1, 2, 3].map((n) => chip("price", n, `${PRICE_LABELS[n]} ${PRICE_NAMES[n]}`)));
+  $("fMusts").replaceChildren(...MUSTS.map((m) => chip("must", m.id, m.label)));
+  const checked = (name) => [...document.querySelectorAll(`#filtersForm input[name="${name}"]:checked`)].map((i) => i.value);
+  function fillFilters(f) {
+    $("radius").value = String(f.radiusKm);
+    if (!$("radius").value) $("radius").value = "5";
+    $("diet").value = f.diet;
+    $("openNow").checked = f.openNow !== false;
+    $("fChains").checked = !!f.hideChains;
+    document.querySelectorAll('#filtersForm input[name="price"]').forEach((i) => { i.checked = f.prices.includes(Number(i.value)); });
+    document.querySelectorAll('#filtersForm input[name="must"]').forEach((i) => { i.checked = f.musts.includes(i.value); });
+  }
+  function openFilters() { fillFilters(store.filters); $("filtersDialog").showModal(); }
+  $("filtersReset").onclick = () => fillFilters({ radiusKm: 5, diet: "none", openNow: true, prices: [], musts: [], hideChains: false });
+  $("filtersForm").onsubmit = (e) => {
+    e.preventDefault();
+    const f = {
+      radiusKm: Number($("radius").value), diet: $("diet").value, openNow: $("openNow").checked,
+      prices: checked("price").map(Number), musts: checked("must"), hideChains: $("fChains").checked,
+    };
+    store.setFilters(f);
+    $("filtersDialog").close();
+    updateFilterButtons();
+    if (!state.origin || !state.searched) return;
+    // Distance or diet changes what the map search returns; everything else filters what we already have.
+    if (f.radiusKm !== state.searched.radiusKm || f.diet !== state.searched.diet) runSearch();
+    else refilter();
+  };
+  for (const id of ["btnFiltersWhere", "btnFiltersPlaces", "btnFiltersEmpty"]) $(id).onclick = openFilters;
+  updateFilterButtons();
+
+  // ---------- remembered town ----------
+  function updateLastPlace() {
+    const last = store.prefs.rememberTown ? store.lastPlace : null;
+    $("btnLastPlace").hidden = !last;
+    if (last) $("btnLastPlace").textContent = `Use ${last.label} again`;
+  }
+  $("btnLastPlace").onclick = () => { const last = store.lastPlace; if (last) setOrigin(async () => ({ ...last })); };
+  updateLastPlace();
   $("townInput").value = prefs.town;
+  Object.assign(wheelSettings, { speed: prefs.spinSpeed, sound: prefs.sound });
 
   $("btnSpinFood").onclick = spinKinds;
   $("btnAnything").onclick = () => wantPlaces(null);
@@ -445,7 +497,11 @@ export function initSpin({ startRoom }) {
     const t = $("townInput").value.trim();
     if (!t) return;
     store.setPref("town", t);
-    setOrigin(() => geocodeTown(t));
+    setOrigin(async () => {
+      const place = await geocodeTown(t);
+      if (store.prefs.rememberTown) { store.setLastPlace(place); updateLastPlace(); }
+      return place;
+    });
   };
   $("btnWhereBack").onclick = () => {
     state.pending = false;
@@ -474,6 +530,16 @@ export function initSpin({ startRoom }) {
     rebuildPlaceWheel();
     bringIntoView("pPlaces");
   };
+  $("vBlock").onclick = () => {
+    const p = state.chosenPlace;
+    if (!p) return;
+    store.block(p);
+    state.chosenPlace = null;
+    toast(`${p.name} won't come up again. Bring it back in Settings.`);
+    showPanel("pPlaces"); setStep("place");
+    refilter();
+    bringIntoView("pPlaces");
+  };
   $("vRestart").onclick = () => {
     Object.assign(state, { vetoed: new Set(), chosenKind: null, chosenPlace: null });
     backToFood();
@@ -483,8 +549,27 @@ export function initSpin({ startRoom }) {
   const pick = decodePick(new URLSearchParams(location.search).get("pick"));
   if (pick) showShared(pick);
 
+  // Space bar spins whichever wheel is showing (when you're not typing or on a button).
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== " " || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if ($("viewSpin").hidden || document.querySelector("dialog[open]")) return;
+    if (e.target.closest?.("input, select, textarea, button, a, summary, [contenteditable]")) return;
+    let action = null;
+    if (!$("pFood").hidden && !$("foodSpinRow").hidden) action = spinKinds;
+    else if (!$("pPlaces").hidden && !$("placesReady").hidden) action = spinPlace;
+    if (!action) return;
+    e.preventDefault();
+    action();
+  });
+
   return {
     state,
+    refreshSettings() {
+      const p = store.prefs;
+      Object.assign(wheelSettings, { speed: p.spinSpeed, sound: p.sound });
+      updateLastPlace(); updateFilterButtons();
+      if (state.raw.length) refilter();
+    },
     onShow() { document.body.dataset.step = document.querySelector("#viewSpin .steps li[aria-current]")?.dataset.step || "food"; },
   };
 }

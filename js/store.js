@@ -91,6 +91,29 @@ export const store = {
     const cutoff = Date.now() - 14 * 86_400_000;
     return new Set((data.history || []).filter((h) => new Date(h.date) > cutoff).map((h) => h.place.id));
   },
-  get prefs() { return { mood: "any", radiusKm: 5, diet: "none", town: "", name: "", mode: "dinner", openNow: true, ...(data.prefs || {}) }; },
+  get prefs() {
+    return {
+      mood: "any", radiusKm: 5, diet: "none", town: "", name: "", mode: "dinner", openNow: true,
+      prices: [], musts: [], hideChains: false, spinSpeed: "normal", sound: false, rememberTown: true,
+      ...(data.prefs || {}),
+    };
+  },
+  get filters() {
+    const p = this.prefs;
+    return { radiusKm: p.radiusKm, diet: p.diet, openNow: p.openNow, prices: p.prices, musts: p.musts, hideChains: p.hideChains };
+  },
+  setFilters(f) { data.prefs = { ...(data.prefs || {}), ...f }; save(); },
+
+  // A typed town, so next time there's a "Use Carlton again" button. Only typed towns, never GPS.
+  get lastPlace() { return data.lastPlace || null; },
+  setLastPlace(p) { data.lastPlace = p ? { lat: p.lat, lng: p.lng, label: p.label } : null; save(); },
+
+  // Places you never want on the wheel: [{ id, name }]
+  get blocked() { return data.blocked || []; },
+  get blockedIds() { return new Set((data.blocked || []).map((b) => b.id)); },
+  block(place) { if (!this.blockedIds.has(place.id)) { data.blocked = [...(data.blocked || []), { id: place.id, name: place.name }]; save(); } },
+  unblock(id) { data.blocked = (data.blocked || []).filter((b) => b.id !== id); save(); },
+
+  clearAll() { data = {}; save(); },
   setPref(k, v) { data.prefs = { ...(data.prefs || {}), [k]: v }; save(); },
 };

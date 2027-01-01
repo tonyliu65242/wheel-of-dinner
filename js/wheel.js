@@ -3,7 +3,32 @@
 import { arcs, targetRotation } from "./engine.js";
 
 export const SPIN_MS = 4200;
+const QUICK_MS = 1600;
 const FONT = '"Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif';
+
+/** Shared settings (from the Settings page). */
+export const wheelSettings = { speed: "normal", sound: false };
+const allWheels = new Set();
+// Redraw every wheel when the device switches between light and dark mode.
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => allWheels.forEach((w) => w.draw()));
+
+const cssVar = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+
+// A soft tick for each slice that passes the pointer (Web Audio, no files).
+let audio;
+function tick() {
+  try {
+    audio ??= new (window.AudioContext || window.webkitAudioContext)();
+    const t = audio.currentTime;
+    const osc = audio.createOscillator(), gain = audio.createGain();
+    osc.type = "triangle"; osc.frequency.setValueAtTime(1400, t);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.18, t + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(t); osc.stop(t + 0.05);
+  } catch { /* no audio: fine */ }
+}
 
 export class Wheel {
   constructor(container) {
@@ -17,6 +42,7 @@ export class Wheel {
     this.slices = [];
     this.highlight = null;
     this.spinning = false;
+    allWheels.add(this);
     new ResizeObserver(() => this.draw()).observe(this.el);
     document.fonts?.ready.then(() => this.draw());
   }
@@ -51,17 +77,19 @@ export class Wheel {
     const rim = Math.max(8, rOuter * 0.06);
     const r = rOuter - rim;
 
+    const rimColor = cssVar("--plate", "#FFFFFF"), edge = cssVar("--rule", "#D5D9D2");
+    const groove = cssVar("--plate-groove", "#E7EAE4"), fade = cssVar("--plate-fade", "rgba(244, 245, 242, 0.72)");
     // Porcelain rim with a hairline edge and a soft inner groove.
-    g.fillStyle = "#FFFFFF";
+    g.fillStyle = rimColor;
     g.beginPath(); g.arc(cx, cy, rOuter, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = "#D5D9D2"; g.lineWidth = 1;
+    g.strokeStyle = edge; g.lineWidth = 1;
     g.beginPath(); g.arc(cx, cy, rOuter - 0.5, 0, Math.PI * 2); g.stroke();
-    g.strokeStyle = "#E7EAE4"; g.lineWidth = 2;
+    g.strokeStyle = groove; g.lineWidth = 2;
     g.beginPath(); g.arc(cx, cy, r + rim * 0.45, 0, Math.PI * 2); g.stroke();
 
     const rad = (deg) => ((deg - 90) * Math.PI) / 180;
     if (!this.slices.length) {
-      g.fillStyle = "#EEF0EC"; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+      g.fillStyle = groove; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
       return;
     }
     const as = arcs(this.slices);
@@ -77,13 +105,13 @@ export class Wheel {
       this.slices.forEach((s, i) => {
         if (i === this.highlight) return;
         const a = as[i];
-        g.fillStyle = "rgba(244, 245, 242, 0.72)";
+        g.fillStyle = fade;
         g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, r, rad(a.start), rad(a.end)); g.closePath(); g.fill();
       });
     }
 
     // Slice dividers
-    g.strokeStyle = "#FFFFFF"; g.lineWidth = Math.max(1.5, size / 320);
+    g.strokeStyle = rimColor; g.lineWidth = Math.max(1.5, size / 320);
     as.forEach((a) => {
       if (as.length < 2) return;
       g.beginPath(); g.moveTo(cx, cy);
@@ -98,7 +126,7 @@ export class Wheel {
       if (a.end - a.start < 8) return; // no label on hairline slices
       const faded = this.highlight !== null && i !== this.highlight;
       g.font = `${i === this.highlight ? 700 : 560} ${fontSize}px ${FONT}`;
-      g.fillStyle = faded ? "rgba(30, 36, 32, 0.45)" : labelColor(s.color);
+      g.fillStyle = faded ? cssVar("--plate-faded-text", "rgba(30, 36, 32, 0.45)") : labelColor(s.color);
       const mid = (a.start + a.end) / 2;
       const flip = mid > 180;
       const maxW = r * 0.66;
@@ -114,9 +142,9 @@ export class Wheel {
 
     // Hub
     const hub = r * 0.15;
-    g.fillStyle = "#FFFFFF";
+    g.fillStyle = rimColor;
     g.beginPath(); g.arc(cx, cy, hub, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = "#D5D9D2"; g.lineWidth = 1;
+    g.strokeStyle = edge; g.lineWidth = 1;
     g.beginPath(); g.arc(cx, cy, hub, 0, Math.PI * 2); g.stroke();
     g.fillStyle = "#2F6B4F";
     g.beginPath(); g.arc(cx, cy, hub * 0.28, 0, Math.PI * 2); g.fill();
@@ -130,14 +158,35 @@ export class Wheel {
     this.draw();
     this.rotation = targetRotation(this.rotation, index, this.slices);
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const ms = reduce ? 500 : SPIN_MS;
+    const ms = reduce ? 500 : wheelSettings.speed === "quick" ? QUICK_MS : SPIN_MS;
     this.canvas.style.transition = `transform ${ms}ms cubic-bezier(0.12, 0.8, 0.2, 1)`;
     this.canvas.style.transform = `rotate(${this.rotation}deg)`;
+    if (wheelSettings.sound && !reduce) this.#tickWhileSpinning(ms);
     return new Promise((resolve) => setTimeout(() => {
       this.spinning = false;
       this.setHighlight(index);
       resolve();
     }, ms + 80));
+  }
+
+  /** Reads the live rotation each frame and ticks when a new slice reaches the pointer. */
+  #tickWhileSpinning(ms) {
+    const as = arcs(this.slices);
+    const at = () => {
+      const m = getComputedStyle(this.canvas).transform;
+      if (!m || m === "none") return 0;
+      const [a, b] = m.slice(m.indexOf("(") + 1, -1).split(",").map(Number);
+      return (Math.atan2(b, a) * 180) / Math.PI;
+    };
+    const sliceUnder = (deg) => { const ang = (((-deg) % 360) + 360) % 360; return as.findIndex((x) => ang >= x.start && ang < x.end); };
+    let last = sliceUnder(at());
+    const end = performance.now() + ms;
+    const frame = () => {
+      const now = sliceUnder(at());
+      if (now !== last) { tick(); last = now; }
+      if (performance.now() < end) requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
   }
 
   reset() {

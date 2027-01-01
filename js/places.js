@@ -4,6 +4,7 @@
 // Both are free community services: keep requests light (one search per spin) and keep the attribution.
 import { DIETS } from "./data.js";
 import { haversine } from "./engine.js";
+import { estimatePrice, isChain } from "./filters.js";
 
 const OVERPASS = [
   "https://overpass-api.de/api/interpreter",
@@ -71,6 +72,9 @@ export function parsePlaces(json, origin, radius) {
       delivery: t.delivery === "yes" || null,
       wheelchair: t.wheelchair || null,
       outdoor: t.outdoor_seating === "yes" || null,
+      price: estimatePrice(t),
+      priceListed: Boolean(t.price_range || t["price:range"] || t.price_level),
+      chain: isChain(t),
     });
   }
   return out.sort((a, b) => a.distance - b.distance);
@@ -92,9 +96,9 @@ async function runQuery(q) {
 }
 
 /** Search at the chosen radius; widen to 15 km if nothing turns up. */
-export async function findPlaces({ selectors, origin, radiusKm = 5, diet = "none" }) {
+export async function findPlaces({ selectors, origin, radiusKm = 5, diet = "none", widen = true }) {
   const radii = [Math.min(Math.max(radiusKm, 0.5), 15)];
-  if (radii[0] < 15) radii.push(15);
+  if (widen && radii[0] < 15) radii.push(15);
   for (const [i, km] of radii.entries()) {
     const json = await runQuery(buildQuery({ selectors, lat: origin.lat, lng: origin.lng, radius: km * 1000, diet }));
     const places = parsePlaces(json, origin, km * 1000);

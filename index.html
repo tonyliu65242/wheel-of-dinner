@@ -33,6 +33,7 @@
       <a href="#wheels" data-view="wheels">My wheels</a>
       <a href="#favourites" data-view="favourites">Favourites</a>
       <a href="#history" data-view="history">History</a>
+      <a href="#settings" data-view="settings">Settings</a>
       <a class="nav-app" id="getAppTop" href="#" hidden>iPhone app</a>
     </nav>
   </header>
@@ -103,22 +104,14 @@
         <h2>Where are you?</h2>
         <div class="actions">
           <button class="btn primary" id="btnLocate" type="button">Use my location</button>
+          <button class="btn" id="btnLastPlace" type="button" hidden></button>
         </div>
         <form class="town" id="townForm">
           <label class="sr-only" for="townInput">Town or suburb</label>
           <input id="townInput" type="text" placeholder="Or type a town or suburb" autocomplete="address-level2">
           <button class="btn" type="submit">Search</button>
         </form>
-        <div class="filters">
-          <label>Within
-            <select id="radius">
-              <option value="1">1 km</option><option value="2">2 km</option><option value="3">3 km</option>
-              <option value="5" selected>5 km</option><option value="10">10 km</option><option value="15">15 km</option>
-            </select>
-          </label>
-          <label>Diet <select id="diet"></select></label>
-          <label class="check"><input type="checkbox" id="openNow" checked> Open now only</label>
-        </div>
+        <p class="links"><button class="link" id="btnFiltersWhere" type="button">Filters</button></p>
         <p class="fine">Your location is used once, to search nearby. It isn't stored or sent to us.</p>
         <p class="error" id="whereError" role="alert"></p>
         <button class="link back" id="btnWhereBack" type="button">Back to the food</button>
@@ -129,7 +122,7 @@
         <div id="placesEmpty" hidden>
           <h2>Nothing found nearby</h2>
           <p class="muted"></p>
-          <div class="actions"><button class="btn primary" id="btnBackFood" type="button">Spin the food again</button></div>
+          <div class="actions"><button class="btn primary" id="btnBackFood" type="button">Spin the food again</button><button class="btn" id="btnFiltersEmpty" type="button">Change filters</button></div>
         </div>
         <div id="placesReady" hidden>
           <h2 id="placesTitle"></h2>
@@ -139,8 +132,9 @@
             <button class="btn" id="btnVoteFriends" type="button">Vote with friends instead</button>
             <div class="actions-row">
               <button class="btn" id="btnShuffle" type="button">Shuffle the wheel</button>
-              <button class="btn" id="btnChangeWhere" type="button">Change location</button>
+              <button class="btn" id="btnFiltersPlaces" type="button">Filters</button>
             </div>
+            <p class="links"><button class="link" id="btnChangeWhere" type="button">Change location</button></p>
           </div>
           <div id="map" class="map"></div>
           <details class="place-list">
@@ -155,6 +149,7 @@
         <h2 class="verdict-big" id="vName"></h2>
         <p id="vAddr"></p>
         <p class="muted" id="vTravel"></p>
+        <p class="muted" id="vPrice"></p>
         <p class="status" id="vHours"></p>
         <ul class="details" id="vDetails"></ul>
         <div class="actions">
@@ -171,6 +166,7 @@
         <p class="links">
           <button class="link" id="vRespin" type="button">Spin the places again</button>
           <button class="link" id="vRestart" type="button">Start over</button>
+          <button class="link danger" id="vBlock" type="button">Never show this place</button>
         </p>
         <p class="app-promo" id="appPromo" hidden>Your own wheels, favourites and Siri are in the <a id="getAppPromo" href="#">iPhone app</a>.</p>
       </div>
@@ -313,7 +309,73 @@
       <p class="error" id="roomError" role="alert"></p>
     </section>
   </main>
+
+  <!-- ======================= SETTINGS ======================= -->
+  <main class="page view" id="viewSettings" hidden>
+    <h1>Settings</h1>
+    <p class="lead">Everything here is saved in this browser only.</p>
+
+    <section class="setting-group" aria-labelledby="setSpinH">
+      <h2 id="setSpinH">Spinning</h2>
+      <fieldset class="moods">
+        <legend>Spin speed</legend>
+        <div class="segmented" id="setSpeed" role="radiogroup" aria-label="Spin speed"></div>
+      </fieldset>
+      <label class="check setting"><input type="checkbox" id="setSound"> Tick sound while the wheel spins</label>
+      <p class="fine">Tip: on a computer, press the space bar to spin.</p>
+    </section>
+
+    <section class="setting-group" aria-labelledby="setYouH">
+      <h2 id="setYouH">You</h2>
+      <label class="field">Your name, shown to friends when you share or vote
+        <input id="setName" type="text" maxlength="24" autocomplete="given-name">
+      </label>
+      <label class="check setting"><input type="checkbox" id="setRemember"> Remember the last town I typed</label>
+      <p class="muted" id="setLastPlace"></p>
+    </section>
+
+    <section class="setting-group" aria-labelledby="setHiddenH">
+      <h2 id="setHiddenH">Hidden places</h2>
+      <p class="muted" id="setHiddenEmpty">None. Tap "Never show this place" on a result to hide it.</p>
+      <ul class="simple-list" id="setHiddenList"></ul>
+    </section>
+
+    <section class="setting-group" aria-labelledby="setDataH">
+      <h2 id="setDataH">Your data</h2>
+      <p class="muted">Favourites, history, your wheels and settings live only in this browser.</p>
+      <p class="links"><button class="link danger" id="setClear" type="button">Delete everything and start fresh</button></p>
+    </section>
+  </main>
   </div>
+
+  <dialog id="filtersDialog" aria-labelledby="filtersTitle">
+    <form method="dialog" id="filtersForm">
+      <h2 id="filtersTitle">Filters</h2>
+      <div class="filter-grid">
+        <label>Within
+          <select id="radius">
+            <option value="1.5">Walking distance (1.5 km)</option>
+            <option value="3">3 km</option><option value="5" selected>5 km</option>
+            <option value="10">10 km</option><option value="15">15 km</option>
+          </select>
+        </label>
+        <label>Diet <select id="diet"></select></label>
+      </div>
+      <fieldset class="filter-set">
+        <legend>Price</legend>
+        <div class="chip-checks" id="fPrices"></div>
+        <p class="fine">Estimated from the type of place (fast food and cafés are $, fine dining is $$$). Places rarely list prices.</p>
+      </fieldset>
+      <fieldset class="filter-set">
+        <legend>Must have</legend>
+        <div class="chip-checks" id="fMusts"></div>
+        <p class="fine">Only places that list it. Many small places don't, so this can narrow things a lot.</p>
+      </fieldset>
+      <label class="check setting"><input type="checkbox" id="openNow" checked> Open now only</label>
+      <label class="check setting"><input type="checkbox" id="fChains"> Hide chains</label>
+      <div class="actions-row spaced"><button class="btn" id="filtersReset" type="button">Reset</button><button class="btn primary" type="submit">Show places</button></div>
+    </form>
+  </dialog>
 
   <dialog id="cookDialog" aria-labelledby="cookTitle">
     <form method="dialog">
